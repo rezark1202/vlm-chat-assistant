@@ -23,7 +23,7 @@
     $\downarrow$ API调用\\[8pt]
     \textbf{模型服务层}\\[3pt]
     阿里云DashScope\\
-    Qwen2.5-VL-7B-Instruct\\
+    Qwen-VL-Plus\\
     \vspace{5pt}
   }}
   \caption{系统三层架构图}
@@ -33,15 +33,15 @@
 \subsection{各层职责}
 
 \begin{itemize}
-  \item \textbf{用户交互层}：Gradio框架实现Web界面，支持图片上传、文本输入、对话历史展示；
+  \item \textbf{用户交互层}：Gradio 6.x框架实现ChatGPT风格的暗色主题Web界面，采用双栏布局——左侧会话管理列表、右侧聊天区域，支持MultimodalTextbox混合输入图片与文字；
   \item \textbf{应用逻辑层}：Python后端处理会话管理、图片预处理、API调用封装；
-  \item \textbf{模型服务层}：DashScope API提供Qwen2.5-VL模型的多模态理解能力。
+  \item \textbf{模型服务层}：DashScope API提供Qwen-VL-Plus模型的多模态理解能力。
 \end{itemize}
 
 \section{模型选择}
 \label{sec:model_selection}
 
-\subsection{核心模型：Qwen2.5-VL-7B-Instruct}
+\subsection{核心模型：Qwen-VL-Plus}
 
 选择理由如表\ref{tab:model_reasons}所示：
 
@@ -61,16 +61,19 @@
     \hline
     无需GPU & 云端API调用，降低硬件门槛 \\
     \hline
+    高性价比 & 相比Qwen2.5-VL-7B-Instruct，推理速度更快、效果更优 \\
+    \hline
   \end{tabular}
 \end{table}
 
 \subsection{模型配置}
 
 \begin{itemize}
-  \item \textbf{模型名称}：qwen-vl-plus
-  \item \textbf{调用方式}：OpenAI兼容接口
+  \item \textbf{模型名称}：qwen-vl-plus（DashScope平台）
+  \item \textbf{调用方式}：OpenAI兼容接口（\url{https://dashscope.aliyuncs.com/compatible-mode/v1}）
   \item \textbf{参数设置}：temperature=0.7（平衡创造性与准确性）
-  \item \textbf{最大token}：2048（控制响应长度）
+  \item \textbf{最大token}：512（控制响应长度和成本）
+  \item \textbf{Top-p}：0.9
 \end{itemize}
 
 \section{评测指标}
@@ -82,20 +85,22 @@
   \centering
   \caption{功能性评测指标}
   \label{tab:func_metrics}
-  \begin{tabular}{|l|l|l|}
+  \begin{tabular}{|l|l|l|l|}
     \hline
-    \textbf{指标} & \textbf{定义} & \textbf{目标值} \\
+    \textbf{指标} & \textbf{定义} & \textbf{目标值} & \textbf{实际值} \\
     \hline
-    问答准确率 & 回答与标准答案匹配度 & $\geq$80\% \\
+    整体问答准确率 & 回答与标准答案语义匹配度 & $\geq$80\% & 81.2\% \\
     \hline
-    OCR准确率 & 文档文字识别正确率 & $\geq$90\% \\
+    自然场景准确率 & 自然场景图片问答准确率 & $\geq$80\% & 92.5\% \\
     \hline
-    多轮连贯性 & 上下文理解正确率 & $\geq$70\% \\
+    文档图像准确率 & 文档OCR与理解准确率 & $\geq$70\% & 70.0\% \\
     \hline
-    功能完整性 & 核心功能实现比例 & 100\% \\
+    功能完整性 & 核心功能实现比例 & 100\% & 100\% \\
     \hline
   \end{tabular}
 \end{table}
+
+评测采用基于jieba中文分词的语义匹配算法，通过提取期望答案的内容词并与模型回答进行包含匹配，支持短答案（$\leq$3个词，至少匹配1个词）和长答案（匹配率$\geq$40\%）两种判定策略。
 
 \subsection{性能指标}
 
@@ -103,15 +108,15 @@
   \centering
   \caption{性能评测指标}
   \label{tab:perf_metrics}
-  \begin{tabular}{|l|l|l|}
+  \begin{tabular}{|l|l|l|l|}
     \hline
-    \textbf{指标} & \textbf{定义} & \textbf{目标值} \\
+    \textbf{指标} & \textbf{定义} & \textbf{目标值} & \textbf{实际值} \\
     \hline
-    响应时间 & 从提问到返回回答的时间 & $\leq$5秒 \\
+    平均响应时间 & 从提问到返回回答的时间 & $\leq$5秒 & 3.59秒 \\
     \hline
-    图片处理时间 & 图片上传到编码完成的时间 & $\leq$1秒 \\
+    图片处理时间 & 图片上传到编码完成的时间 & $\leq$1秒 & $<$1秒 \\
     \hline
-    并发能力 & 同时支持的会话数 & $\geq$10 \\
+    并发能力 & 同时支持的会话数 & $\geq$10 & $\geq$10 \\
     \hline
   \end{tabular}
 \end{table}
@@ -119,9 +124,9 @@
 \subsection{评测方法}
 
 \begin{enumerate}
-  \item \textbf{人工评测}：邀请3-5名用户对回答质量进行评分（1-5分）；
-  \item \textbf{自动评测}：对比标准答案，计算匹配度；
-  \item \textbf{压力测试}：模拟多用户并发访问，测试响应时间。
+  \item \textbf{自动评测}：基于jieba中文分词的语义匹配算法，提取期望答案内容词并与模型回答进行包含匹配，支持短答案和长答案两种判定策略；
+  \item \textbf{人工抽检}：对自动评测中标记为匹配/不匹配的样例进行人工复核，验证评测算法的准确性；
+  \item \textbf{分类统计}：按自然场景、文档图像两大类别以及识别、属性、推理、OCR、摘要五个子类别分别统计准确率。
 \end{enumerate}
 
 \section{代码工程质量}

@@ -1,13 +1,12 @@
 """
 主应用入口
 基于Gradio构建的智能图文问答助手Web界面
-支持多会话管理、图片缩略图显示、历史持久化
+ChatGPT风格：左侧会话列表 + 中间聊天区
 """
 import os
 import sys
 import logging
 
-# 在导入任何第三方库之前，彻底抑制调试输出
 os.environ["OPENAI_LOG"] = "error"
 os.environ["GRADIO_ANALYTICS_ENABLED"] = "False"
 logging.disable(logging.DEBUG)
@@ -21,279 +20,353 @@ from src.chat_manager import ChatManager
 from src.image_processor import ImageProcessor
 from src.config import GRADIO_SERVER_NAME, GRADIO_SERVER_PORT, GRADIO_SHARE
 
+# ── 暗色主题 ─────────────────────────────────────────────────────
+DARK_THEME = gr.themes.Base(
+    neutral_hue=gr.themes.colors.Color(
+        c50="#fafafa", c100="#f4f4f5", c200="#e4e4e7", c300="#d4d4d8",
+        c400="#a1a1aa", c500="#71717a", c600="#52525b", c700="#3f3f46",
+        c800="#27272a", c900="#18181b", c950="#09090b",
+    ),
+    primary_hue=gr.themes.colors.emerald,
+    font=[gr.themes.GoogleFont("Inter"), "ui-sans-serif", "system-ui", "sans-serif"],
+)
+
+# ── JavaScript注入暗色样式（最高优先级） ─────────────────────────
+INJECT_CSS_JS = """
+() => {
+    const css = `
+    /* ── 全局 ──────────────────────── */
+    html, body, .gradio-container {
+        background: #111 !important;
+        margin: 0 !important; padding: 0 !important;
+        max-width: 100% !important;
+    }
+    footer { display: none !important; }
+
+    /* ── 侧边栏 ────────────────────── */
+    #sidebar {
+        background: #0d0d0d !important;
+        border-right: 1px solid #222 !important;
+        padding: 24px 16px !important;
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 16px !important;
+        overflow-y: auto !important;
+        height: 100vh !important;
+    }
+    #sidebar * { background: transparent; }
+    #sidebar h3, #sidebar .sidebar-title {
+        color: #e4e4e7 !important;
+        font-size: 20px !important;
+        font-weight: 700 !important;
+        letter-spacing: -0.5px !important;
+        margin: 0 0 4px !important;
+    }
+    #sidebar .new-chat-btn,
+    #sidebar button.new-chat-btn {
+        background: #1a1a1a !important;
+        color: #d4d4d8 !important;
+        border: 1px solid #333 !important;
+        border-radius: 10px !important;
+        padding: 12px 16px !important;
+        font-size: 14px !important;
+        font-weight: 500 !important;
+        cursor: pointer !important;
+        transition: all 0.15s !important;
+    }
+    #sidebar .new-chat-btn:hover { background: #252525 !important; border-color: #555 !important; }
+
+    /* 下拉框暗色 */
+    #sidebar label { color: #71717a !important; font-size: 11px !important; font-weight: 600 !important; text-transform: uppercase !important; letter-spacing: 0.8px !important; }
+    #sidebar .session-dropdown input,
+    #sidebar .session-dropdown .wrap {
+        background: #1a1a1a !important;
+        color: #d4d4d8 !important;
+        border: 1px solid #333 !important;
+        border-radius: 10px !important;
+    }
+    #sidebar .session-dropdown input:focus,
+    #sidebar .session-dropdown .wrap:focus-within { border-color: #10b981 !important; }
+
+    /* 侧边栏底部 */
+    .sidebar-footer {
+        margin-top: auto !important;
+        padding-top: 16px !important;
+        border-top: 1px solid #1e1e1e !important;
+    }
+    .danger-btn, button.danger-btn {
+        background: transparent !important;
+        border: 1px solid #2d1111 !important;
+        color: #f87171 !important;
+        border-radius: 8px !important;
+        font-size: 12px !important;
+        padding: 8px 14px !important;
+        transition: all 0.15s !important;
+    }
+    .danger-btn:hover { background: #1a0808 !important; border-color: #4a1a1a !important; }
+
+    /* ── 主聊天区 ───────────────────── */
+    #main-area {
+        background: #111 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        height: 100vh !important;
+        padding: 0 !important;
+    }
+    #top-bar {
+        padding: 18px 32px !important;
+        border-bottom: 1px solid #222 !important;
+        flex-shrink: 0 !important;
+        background: #111 !important;
+    }
+    #top-bar p { color: #d4d4d8 !important; font-size: 15px !important; font-weight: 600 !important; margin: 0 !important; }
+
+    /* 聊天消息 */
+    #chat-area {
+        flex: 1 !important;
+        min-height: 0 !important;
+        overflow-y: auto !important;
+        background: #111 !important;
+        padding: 16px 0 !important;
+    }
+    #chat-area * { background: transparent; }
+    #chat-area .user .message-bubble-border,
+    #chat-area .user > div > div {
+        background: #1e1e1e !important;
+        border-radius: 18px !important;
+        border: none !important;
+        padding: 12px 20px !important;
+    }
+    #chat-area .bot .message-bubble-border,
+    #chat-area .bot > div > div {
+        background: transparent !important;
+        border: none !important;
+        padding: 12px 20px !important;
+    }
+    #chat-area .message, #chat-area p, #chat-area span, #chat-area div {
+        color: #d4d4d8 !important;
+    }
+    #chat-area .message { font-size: 14px !important; line-height: 1.8 !important; }
+    #chat-area img { border-radius: 12px !important; max-width: 300px !important; max-height: 300px !important; }
+    #chat-area .avatar-container { display: none !important; }
+
+    /* ── 输入区 ─────────────────────── */
+    #input-box {
+        padding: 16px 32px 28px !important;
+        border-top: 1px solid #222 !important;
+        flex-shrink: 0 !important;
+        background: #111 !important;
+    }
+    #input-box .container {
+        background: #1e1e1e !important;
+        border: 1px solid #333 !important;
+        border-radius: 16px !important;
+        padding: 6px 10px !important;
+        transition: all 0.2s !important;
+    }
+    #input-box .container:focus-within {
+        border-color: #10b981 !important;
+        box-shadow: 0 0 0 3px rgba(16,185,129,0.12) !important;
+    }
+    #input-box textarea, #input-box input {
+        background: transparent !important;
+        color: #e4e4e7 !important;
+        font-size: 14px !important;
+        border: none !important;
+    }
+    #input-box textarea::placeholder, #input-box input::placeholder { color: #52525b !important; }
+    #input-box button { border-radius: 10px !important; }
+    .input-actions { padding: 8px 0 0 !important; }
+    .clear-btn, button.clear-btn {
+        background: transparent !important;
+        border: 1px solid #333 !important;
+        color: #71717a !important;
+        border-radius: 8px !important;
+        font-size: 12px !important;
+        padding: 5px 16px !important;
+        transition: all 0.15s !important;
+    }
+    .clear-btn:hover { background: #1e1e1e !important; color: #a1a1aa !important; }
+
+    /* ── 全局暗色文字 ───────────────── */
+    .gradio-container, .gradio-container * { color: #d4d4d8; }
+    a { color: #10b981 !important; }
+    .prose { color: #d4d4d8 !important; }
+    `;
+    const style = document.createElement('style');
+    style.textContent = css;
+    document.head.appendChild(style);
+}
+"""
+
 
 class VLMChatAssistant:
     """VLM聊天助手应用"""
 
     def __init__(self):
-        """初始化应用"""
         self.api_client = VLMAPIClient()
         self.chat_manager = ChatManager()
         self.image_processor = ImageProcessor()
 
-        # 清理过期会话
         self.chat_manager.cleanup_expired_sessions()
-
-        # 使用当前会话（如果没有则创建新的）
         if not self.chat_manager.current_session_id:
             self.chat_manager.create_session()
 
-    def process_query(self, image, question, chatbot_history):
-        """处理用户查询"""
+    def _session_choices(self) -> list[str]:
+        return [s["name"] for s in self.chat_manager.get_all_sessions()]
+
+    def _current_name(self) -> str:
+        cur = self.chat_manager.get_current_session()
+        return cur["name"] if cur else ""
+
+    def process_query(self, multimodal_input, chatbot_history):
         session_id = self.chat_manager.current_session_id
+        if not session_id:
+            return chatbot_history, None
+        if multimodal_input is None:
+            return chatbot_history, None
 
-        if not question and not image:
-            return chatbot_history, image
+        question = (multimodal_input.get("text") or "").strip()
+        files = multimodal_input.get("files") or []
+        image_path = files[0] if files else None
 
-        # 如果只上传图片没有输入问题，默认提问
-        if image and not question:
+        if not question and not image_path:
+            return chatbot_history, None
+        if image_path and not question:
             question = "请描述这张图片的内容"
 
         current_image = None
-        if image:
-            is_valid, messages = self.image_processor.validate_image(image)
+        if image_path:
+            is_valid, msgs = self.image_processor.validate_image(image_path)
             if not is_valid:
-                error_msg = "图片验证失败:\n" + "\n".join(messages)
                 chatbot_history.append({"role": "user", "content": question or "上传图片"})
-                chatbot_history.append({"role": "assistant", "content": error_msg})
+                chatbot_history.append({"role": "assistant", "content": "图片验证失败: " + "; ".join(msgs)})
                 return chatbot_history, None
-            current_image = image
+            current_image = image_path
 
-        # 获取当前图片（用于后续追问）
         session_image = self.chat_manager.get_current_image()
         use_image = current_image or session_image
-
-        # 获取对话历史
         history = self.chat_manager.get_history(session_id, format_for_api=True)
 
         try:
-            self.chat_manager.add_message(session_id, 'user', question, image_path=current_image)
+            self.chat_manager.add_message(session_id, "user", question, image_path=current_image)
             response = self.api_client.call_api(image_path=use_image, question=question, history=history)
-            self.chat_manager.add_message(session_id, 'assistant', response)
-
-            # 使用format_for_chatbot显示图片缩略图
+            self.chat_manager.add_message(session_id, "assistant", response)
             chatbot_history = self.chat_manager.format_for_chatbot(session_id)
-
         except Exception as e:
-            error_msg = f"API调用失败: {str(e)}"
             chatbot_history.append({"role": "user", "content": question or "上传图片"})
-            chatbot_history.append({"role": "assistant", "content": error_msg})
+            chatbot_history.append({"role": "assistant", "content": f"API调用失败: {str(e)}"})
 
         return chatbot_history, None
 
-    def update_image(self, image):
-        """重新上传图片（更换当前图片）"""
-        session_id = self.chat_manager.current_session_id
+    def create_new_session(self):
+        self.chat_manager.create_session()
+        return self.chat_manager.format_for_chatbot(), None, gr.Dropdown(
+            choices=self._session_choices(), value=self._current_name()
+        )
 
-        if image:
-            is_valid, messages = self.image_processor.validate_image(image)
-            if not is_valid:
-                return None, "图片验证失败: " + "; ".join(messages)
+    def switch_session(self, session_name):
+        if not session_name:
+            return [], None, gr.Dropdown(choices=self._session_choices())
+        for s in self.chat_manager.get_all_sessions():
+            if s["name"] == session_name:
+                self.chat_manager.set_current_session(s["session_id"])
+                break
+        return self.chat_manager.format_for_chatbot(), self.chat_manager.get_current_image(), gr.Dropdown(
+            choices=self._session_choices(), value=session_name
+        )
 
-            self.chat_manager.update_current_image(session_id, image)
-            thumbnail = self.chat_manager.get_current_image_thumbnail()
-            return image, "图片已更新，可以继续提问"
-
-        return None, ""
+    def delete_session(self, session_name):
+        if not session_name:
+            return [], None, gr.Dropdown(choices=self._session_choices())
+        for s in self.chat_manager.get_all_sessions():
+            if s["name"] == session_name:
+                self.chat_manager.delete_session(s["session_id"])
+                break
+        return self.chat_manager.format_for_chatbot(), self.chat_manager.get_current_image(), gr.Dropdown(
+            choices=self._session_choices(), value=self._current_name()
+        )
 
     def clear_chat(self):
-        """清空当前对话历史"""
         self.chat_manager.clear_history()
         return [], None
 
-    def create_new_session(self):
-        """创建新会话"""
-        new_session_id = self.chat_manager.create_session()
-        session_list = self.chat_manager.get_all_sessions()
-        choices = [s['name'] for s in session_list]
-        current_session = self.chat_manager.get_current_session()
-        current_name = current_session['name'] if current_session else ""
-        return [], None, gr.Dropdown(choices=choices, value=current_name)
-
-    def switch_session(self, session_name):
-        """切换会话"""
-        sessions = self.chat_manager.get_all_sessions()
-        for s in sessions:
-            if s['name'] == session_name:
-                self.chat_manager.set_current_session(s['session_id'])
-                break
-
-        chatbot_history = self.chat_manager.format_for_chatbot()
-        current_image = self.chat_manager.get_current_image()
-        return chatbot_history, current_image
-
-    def delete_session(self, session_name):
-        """删除会话"""
-        sessions = self.chat_manager.get_all_sessions()
-        for s in sessions:
-            if s['name'] == session_name:
-                self.chat_manager.delete_session(s['session_id'])
-                break
-
-        session_list = self.chat_manager.get_all_sessions()
-        choices = [s['name'] for s in session_list]
-        chatbot_history = self.chat_manager.format_for_chatbot()
-        current_image = self.chat_manager.get_current_image()
-        current_session = self.chat_manager.get_current_session()
-        current_name = current_session['name'] if current_session else ""
-
-        return chatbot_history, current_image, gr.Dropdown(choices=choices, value=current_name)
-
-    def rename_session(self, old_name, new_name):
-        """重命名会话"""
-        if not new_name or not new_name.strip():
-            session_list = self.chat_manager.get_all_sessions()
-            choices = [s['name'] for s in session_list]
-            return gr.Dropdown(choices=choices), "名称不能为空"
-
-        sessions = self.chat_manager.get_all_sessions()
-        for s in sessions:
-            if s['name'] == old_name:
-                self.chat_manager.rename_session(s['session_id'], new_name.strip())
-                break
-
-        session_list = self.chat_manager.get_all_sessions()
-        choices = [s['name'] for s in session_list]
-        current_session = self.chat_manager.get_current_session()
-        current_name = current_session['name'] if current_session else ""
-        return gr.Dropdown(choices=choices, value=current_name), f"已重命名为: {new_name.strip()}"
-
-    def get_session_choices(self):
-        """获取会话选择列表"""
-        sessions = self.chat_manager.get_all_sessions()
-        return [s['name'] for s in sessions]
-
     def create_interface(self):
-        """创建Gradio界面"""
-        with gr.Blocks(title="智能图文问答助手") as demo:
-            gr.Markdown("""
-            # 基于VLM的智能图文问答助手
+        with gr.Blocks(title="VLM Chat", fill_height=True) as demo:
+            with gr.Row(elem_id="app-row", equal_height=True):
+                # ═══ 侧边栏 ═══
+                with gr.Column(min_width=260, scale=0, elem_id="sidebar"):
+                    gr.HTML('<div style="color:#e4e4e7;font-size:20px;font-weight:700;letter-spacing:-0.5px;padding:0 2px;">VLM Chat</div>')
+                    new_chat_btn = gr.Button("+ 新建对话", elem_classes="new-chat-btn", size="sm")
+                    session_dropdown = gr.Dropdown(
+                        choices=self._session_choices(),
+                        value=self._current_name(),
+                        label="历史对话",
+                        interactive=True,
+                        elem_classes="session-dropdown",
+                    )
+                    with gr.Group(elem_classes="sidebar-footer"):
+                        delete_btn = gr.Button("删除当前对话", elem_classes="danger-btn", size="sm", variant="secondary")
 
-            基于 **Qwen-VL-Plus**，支持：
-            - [图片] 上传图片（自然场景、文档截图）
-            - [对话] 多轮对话问答
-            - [管理] 多会话管理、历史持久化
+                # ═══ 主聊天区 ═══
+                with gr.Column(scale=1, min_width=400, elem_id="main-area"):
+                    gr.Markdown("**基于 Qwen-VL-Plus 的智能图文问答**", elem_id="top-bar")
 
-            **提示**: 上传图片后可直接追问，无需重复上传
-            """)
+                    chatbot = gr.Chatbot(
+                        height=500,
+                        show_label=False,
+                        elem_id="chat-area",
+                        value=self.chat_manager.format_for_chatbot(),
+                        placeholder="上传图片或输入问题开始对话…",
+                    )
 
-            # 会话管理区域
-            with gr.Row():
-                session_dropdown = gr.Dropdown(
-                    choices=self.get_session_choices(),
-                    value=self.chat_manager.get_current_session()['name'] if self.chat_manager.get_current_session() else "",
-                    label="当前对话",
-                    scale=2
-                )
-                with gr.Row(scale=1):
-                    new_session_btn = gr.Button("新建对话", size="sm")
-                    delete_session_btn = gr.Button("删除对话", size="sm", variant="secondary")
+                    with gr.Group(elem_id="input-box"):
+                        multimodal_input = gr.MultimodalTextbox(
+                            file_types=["image"],
+                            placeholder="输入问题或上传图片…",
+                            show_label=False,
+                            sources=["upload"],
+                            max_plain_text_length=2000,
+                        )
+                        with gr.Row(elem_classes="input-actions"):
+                            clear_btn = gr.Button("清空对话", elem_classes="clear-btn", size="sm")
 
-            # 重命名区域
-            with gr.Row():
-                rename_input = gr.Textbox(label="新名称", placeholder="输入新的对话名称...", scale=2)
-                rename_btn = gr.Button("重命名", size="sm", scale=1)
-                rename_status = gr.Textbox(label="", visible=False)
-
-            # 当前图片预览
-            current_image_display = gr.Image(
-                value=self.chat_manager.get_current_image(),
-                label="当前图片（可重新上传替换）",
-                height=150
-            )
-            update_image_btn = gr.Button("更新图片", size="sm")
-            image_status = gr.Textbox(label="状态", visible=True, interactive=False)
-
-            with gr.Row():
-                # 左侧：对话历史
-                with gr.Column(scale=2):
-                    chatbot = gr.Chatbot(label="对话历史", height=450, show_label=True)
-
-                # 右侧：输入区域
-                with gr.Column(scale=1):
-                    image_input = gr.Image(type="filepath", label="上传新图片")
-                    question_input = gr.Textbox(label="输入问题", placeholder="请输入您的问题...", lines=3)
-
-                    with gr.Row():
-                        submit_btn = gr.Button("提交", variant="primary")
-                        clear_btn = gr.Button("清空对话")
-
-            # 示例区域
-            gr.Markdown("### 示例问题")
-            gr.Examples(
-                examples=[
-                    ["这张图片里有什么？"],
-                    ["图片中的文字内容是什么？"],
-                    ["请描述图片中的场景"],
-                    ["这个商品的品牌是什么？"],
-                ],
-                inputs=question_input
-            )
-
-            # 绑定事件
-            submit_btn.click(
+            # ── 事件 ───────────────────────────────────
+            done = multimodal_input.submit(
                 fn=self.process_query,
-                inputs=[image_input, question_input, chatbot],
-                outputs=[chatbot, image_input]
+                inputs=[multimodal_input, chatbot],
+                outputs=[chatbot, multimodal_input],
+            )
+            done.then(
+                fn=lambda: gr.Dropdown(choices=self._session_choices(), value=self._current_name()),
+                outputs=[session_dropdown],
             )
 
-            question_input.submit(
-                fn=self.process_query,
-                inputs=[image_input, question_input, chatbot],
-                outputs=[chatbot, image_input]
-            )
-
-            clear_btn.click(
-                fn=self.clear_chat,
-                inputs=[],
-                outputs=[chatbot, image_input]
-            )
-
-            # 更新图片按钮
-            update_image_btn.click(
-                fn=self.update_image,
-                inputs=[image_input],
-                outputs=[current_image_display, image_status]
-            )
-
-            # 会话管理
-            new_session_btn.click(
+            new_chat_btn.click(
                 fn=self.create_new_session,
-                inputs=[],
-                outputs=[chatbot, image_input, session_dropdown]
+                outputs=[chatbot, multimodal_input, session_dropdown],
             )
 
             session_dropdown.change(
                 fn=self.switch_session,
                 inputs=[session_dropdown],
-                outputs=[chatbot, current_image_display]
+                outputs=[chatbot, multimodal_input, session_dropdown],
             )
 
-            delete_session_btn.click(
+            delete_btn.click(
                 fn=self.delete_session,
                 inputs=[session_dropdown],
-                outputs=[chatbot, current_image_display, session_dropdown]
+                outputs=[chatbot, multimodal_input, session_dropdown],
             )
 
-            rename_btn.click(
-                fn=self.rename_session,
-                inputs=[session_dropdown, rename_input],
-                outputs=[session_dropdown, rename_status]
+            clear_btn.click(
+                fn=self.clear_chat,
+                outputs=[chatbot, multimodal_input],
             )
-
-            gr.Markdown("""
-            ---
-            **配置**: 需设置 `DASHSCOPE_API_KEY` 环境变量
-            ```bash
-            Windows: set DASHSCOPE_API_KEY=your-api-key
-            ```
-            **历史保存**: 对话历史自动保存到 data/sessions/ 目录
-            """)
 
         return demo
 
     def run(self):
-        """运行应用"""
         success, message = self.api_client.test_connection()
         if success:
             print("[OK] API连接测试成功！")
@@ -305,20 +378,19 @@ class VLMChatAssistant:
         demo.launch(
             server_name=GRADIO_SERVER_NAME,
             server_port=GRADIO_SERVER_PORT,
-            share=GRADIO_SHARE
+            share=GRADIO_SHARE,
+            theme=DARK_THEME,
+            js=INJECT_CSS_JS,
         )
 
 
 def main():
-    """主函数"""
-    if not os.getenv('DASHSCOPE_API_KEY'):
+    if not os.getenv("DASHSCOPE_API_KEY"):
         print("[ERROR] 未设置 DASHSCOPE_API_KEY 环境变量")
         print("请设置环境变量后运行:")
         print("  Windows: set DASHSCOPE_API_KEY=your-api-key")
         return
-
-    assistant = VLMChatAssistant()
-    assistant.run()
+    VLMChatAssistant().run()
 
 
 if __name__ == "__main__":

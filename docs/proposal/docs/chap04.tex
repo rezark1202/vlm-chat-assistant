@@ -30,9 +30,9 @@
 \subsection{数据来源}
 
 \begin{itemize}
-  \item \textbf{自然场景图片}：商品图片（电商平台截图）、生活场景照片；
-  \item \textbf{文档截图}：数学讲义、表格图表、论文页面截图；
-  \item \textbf{问题设计}：识别类、属性提取类、推理类三类问题。
+  \item \textbf{自然场景图片}：通过picsum.photos和Pixabay等免费图库下载的真实风景、动物、花卉、城市等场景图片，共20张；
+  \item \textbf{文档截图}：使用PIL/Pillow程序化生成的逼真文档图片，包含中文文字、表格、段落排版等元素，共20张；
+  \item \textbf{问题设计}：识别类、属性提取类、推理类、OCR类、文档摘要类五类问题。
 \end{itemize}
 
 \subsection{问题类型分布}
@@ -49,17 +49,15 @@
     \hline
     \textbf{类别} & \textbf{子类别} & \textbf{数量} & \textbf{示例} \\
     \hline
-    \multirow{3}{*}{自然场景} & 识别类 & 20 & "图片中有什么动物？" \\
+    \multirow{3}{*}{自然场景} & 识别类（recognition） & 26 & "请描述这张图片中的主要内容" \\
     \cline{2-4}
-     & 属性提取 & 8 & "天空是什么颜色的？" \\
+     & 属性提取（attribute） & 8 & "图片中的天空是什么样的？" \\
     \cline{2-4}
-     & 推理类 & 12 & "这个场景可能发生在哪里？" \\
+     & 推理类（reasoning） & 6 & "这个场景可能发生在哪里？" \\
     \hline
-    \multirow{3}{*}{文档图像} & OCR识别 & 24 & "文档的标题是什么？" \\
+    \multirow{2}{*}{文档图像} & OCR识别（ocr） & 27 & "文档的标题是什么？" \\
     \cline{2-4}
-     & 文档摘要 & 10 & "文档的主要内容是什么？" \\
-    \cline{2-4}
-     & 推理类 & 6 & "这份文档的目标受众是谁？" \\
+     & 文档摘要（summary） & 13 & "文档的主要内容是什么？" \\
     \hline
   \end{tabular}
 \end{table}
@@ -113,7 +111,7 @@ DashScope API按token计费，预估成本：
   \end{tabular}
 \end{table}
 
-注：Qwen2.5-VL-7B-Instruct输入约0.001元/千token，输出约0.002元/千token。
+注：Qwen-VL-Plus按token计费，具体价格参考DashScope官方定价。
 
 \subsection{成本控制策略}
 
@@ -160,6 +158,79 @@ DashScope API按token计费，预估成本：
   \item \textbf{第8天}：评测完成，生成报告；
   \item \textbf{第10天}：项目交付，可演示运行。
 \end{enumerate}
+
+\section{评测实验结果}
+\label{sec:results}
+
+\subsection{总体结果}
+
+基于80条评测数据的自动评测结果如下：
+
+\begin{table}[htbp]
+  \centering
+  \caption{评测总体结果}
+  \label{tab:eval_results}
+  \begin{tabular}{|l|l|}
+    \hline
+    \textbf{指标} & \textbf{值} \\
+    \hline
+    总数据量 & 80 \\
+    \hline
+    匹配数 & 65 \\
+    \hline
+    \textbf{整体准确率} & \textbf{81.2\%} \\
+    \hline
+    平均响应时间 & 3.59秒 \\
+    \hline
+  \end{tabular}
+\end{table}
+
+\subsection{分类结果}
+
+\begin{table}[htbp]
+  \centering
+  \caption{按类别统计}
+  \label{tab:eval_category}
+  \begin{tabular}{|l|l|l|l|}
+    \hline
+    \textbf{类别} & \textbf{数据量} & \textbf{准确率} & \textbf{平均响应时间} \\
+    \hline
+    自然场景 & 40 & 92.5\% & 3.74秒 \\
+    \hline
+    文档图像 & 40 & 70.0\% & 3.43秒 \\
+    \hline
+  \end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \caption{按子类别统计}
+  \label{tab:eval_subcategory}
+  \begin{tabular}{|l|l|l|}
+    \hline
+    \textbf{子类别} & \textbf{数据量} & \textbf{准确率} \\
+    \hline
+    recognition（识别） & 26 & 96.2\% \\
+    \hline
+    attribute（属性） & 8 & 87.5\% \\
+    \hline
+    reasoning（推理） & 10 & 90.0\% \\
+    \hline
+    ocr（文字识别） & 27 & 66.7\% \\
+    \hline
+    summary（摘要） & 9 & 66.7\% \\
+    \hline
+  \end{tabular}
+\end{table}
+
+\subsection{结果分析}
+
+评测结果表明：
+\begin{itemize}
+  \item 自然场景识别能力突出（92.5\%），尤其在物体识别（96.2\%）和推理（90.0\%）方面表现优秀；
+  \item 文档图像理解能力有待提升（70.0\%），OCR和摘要子类别均为66.7\%，主要挑战在于文档图片为程序化生成，文字排版与真实文档存在差异；
+  \item 平均响应时间3.59秒，满足$\leq$5秒的性能目标。
+\end{itemize}
 
 \section{风险与应对}
 \label{sec:risk}

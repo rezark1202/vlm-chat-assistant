@@ -96,10 +96,11 @@
 \begin{itemize}
   \item 图片上传组件（gr.Image）；
   \item 聊天展示组件（gr.Chatbot）；
+  \item 多模态输入组件（gr.MultimodalTextbox），支持文字与图片混合输入；
   \item 自动生成API接口。
 \end{itemize}
 
-\textbf{对本项目的启示}：选择Gradio作为前端框架，可快速实现Web界面。
+\textbf{对本项目的启示}：选择Gradio 6.x作为前端框架，利用MultimodalTextbox和自定义CSS实现ChatGPT风格的暗色主题界面。
 
 \subsection{项目2：DashScope API}
 
@@ -109,7 +110,7 @@
 
 \textbf{关键功能}：
 \begin{itemize}
-  \item Qwen2.5-VL-7B-Instruct模型；
+  \item Qwen-VL-Plus模型；
   \item OpenAI兼容接口，调用简单；
   \item 无需本地GPU，降低硬件门槛。
 \end{itemize}
@@ -123,7 +124,7 @@
   \centering
   \caption{不同技术方案对比}
   \label{tab:comparison}
-  \begin{tabular}{|l|l|l|l|}
+  \begin{tabularx}{\textwidth}{|l|X|X|l|}
     \hline
     \textbf{方案} & \textbf{优点} & \textbf{缺点} & \textbf{适用场景} \\
     \hline
@@ -133,7 +134,7 @@
     \hline
     DashScope API & 中文优化、API便捷 & 按量计费 & 中文应用开发 \\
     \hline
-  \end{tabular}
+  \end{tabularx}
 \end{table}
 
-综合对比，本项目选择DashScope API + Gradio的技术路线，兼顾中文优化、部署便捷和开发效率。
+综合对比，本项目选择DashScope API（Qwen-VL-Plus）+ Gradio 6.x的技术路线，兼顾中文优化、部署便捷和开发效率。Gradio 6.x提供了MultimodalTextbox等新组件，支持更灵活的多模态输入交互。
